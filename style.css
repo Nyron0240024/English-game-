@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Nunito:wght@400;500;600;700;800;900&display=swap');
+
 
 * {
     margin: 0;
@@ -1090,3 +1092,217 @@ footer {
 @media(max-width:850px) { .wheel-layout { grid-template-columns:1fr; }.wheel-stage { max-width:650px; width:100%; margin:auto; }.wheel-side-panel { width:100%; } }
 @media(min-width:1200px) { .wheel-task-card { min-height:300px; padding:28px; }.wheel-task-card h3 { font-size:32px; }.wheel-task-question { font-size:34px; }.wheel-task-option { font-size:22px; padding:15px; }.wheel-scoreboard { padding:25px; }.wheel-team-row { padding:17px; font-size:19px; } }
 @media(max-width:520px) { .wheel-toolbar { align-items:stretch; }.wheel-toolbar label,.wheel-toolbar select,.wheel-small-button { width:100%; }.wheel-task-options { grid-template-columns:1fr; }.wheel-spin-button { width:88px;height:88px;font-size:15px;border-width:6px; } }
+
+/* =====================================================
+   ENGLISH QUEST — SOFT EMERALD / WARM IVORY THEME
+   Visual refresh: calm colors, refined typography, rounded surfaces.
+===================================================== */
+
+:root {
+    --eq-bg: #f2efe6;
+    --eq-bg-soft: #f7f4ec;
+    --eq-surface: #fcfaf5;
+    --eq-surface-2: #f5f2e9;
+    --eq-emerald: #315b4d;
+    --eq-emerald-dark: #24483d;
+    --eq-emerald-deep: #1d3c33;
+    --eq-emerald-soft: #e4ece5;
+    --eq-emerald-pale: #edf2eb;
+    --eq-text: #293a34;
+    --eq-muted: #7b8980;
+    --eq-border: #e4e3d8;
+    --eq-shadow: 0 12px 34px rgba(43, 65, 54, .075);
+    --eq-radius: 22px;
+}
+
+html { scroll-behavior: smooth; }
+body {
+    font-family: 'DM Sans', 'Nunito', 'Segoe UI', sans-serif !important;
+    background: var(--eq-bg) !important;
+    color: var(--eq-text) !important;
+    letter-spacing: .005em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+button, input, select, textarea { font-family: inherit !important; }
+button { border-radius: 14px; }
+
+.app { max-width: 1320px; padding: 28px; }
+.header { margin-bottom: 32px; }
+.logo { gap: 14px; }
+.logo-icon {
+    background: linear-gradient(145deg, #3c6b59, #294f43) !important;
+    border-radius: 19px !important;
+    box-shadow: 0 8px 20px rgba(43, 82, 67, .18) !important;
+}
+.logo h1, .section > h2, .page-heading h2, .editor-card h3,
+.menu-card h3, .welcome h2 { font-family: 'Nunito', 'DM Sans', sans-serif; letter-spacing: -.025em; }
+.logo p, .page-heading p, .editor-description, .menu-card p { color: var(--eq-muted) !important; }
+.offline-status {
+    background: #e8ede5 !important;
+    color: #526b5e !important;
+    border: 1px solid #dce5da;
+    border-radius: 999px !important;
+}
+.status-dot { background: #557d66 !important; }
+
+.welcome {
+    background: linear-gradient(125deg, #294d41 0%, #365f50 58%, #466d5b 100%) !important;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 30px !important;
+    box-shadow: 0 18px 38px rgba(37, 70, 56, .15) !important;
+}
+.welcome-label { letter-spacing: 2.4px; }
+.welcome h2 { font-weight: 800; }
+.section { margin-top: 42px; }
+.section > h2 { color: #30483d; font-weight: 800; }
+.menu-grid { gap: 18px; }
+.menu-card {
+    border: 1px solid rgba(75, 99, 82, .08) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 5px 18px rgba(45, 63, 51, .035);
+    color: var(--eq-text) !important;
+    background: var(--eq-surface) !important;
+    min-height: 205px;
+}
+.menu-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 15px 30px rgba(45, 63, 51, .09) !important;
+    border-color: #cbd9ce !important;
+}
+.play-card, .create-card, .tests-card, .listening-card, .wheel-menu-card {
+    background: linear-gradient(145deg, #fdfbf6, #edf2e9) !important;
+}
+.menu-card span { color: var(--eq-emerald) !important; }
+.info-section, .editor-card, .question-item, .test-item,
+.empty-message, #game-container, .game-result-card,
+.wheel-toolbar, .wheel-scoreboard, .wheel-task-card {
+    background: var(--eq-surface) !important;
+    border: 1px solid var(--eq-border) !important;
+    border-radius: var(--eq-radius) !important;
+    box-shadow: var(--eq-shadow) !important;
+}
+.info-section { padding: 26px; }
+footer { color: #92998e !important; }
+
+.back-button {
+    background: var(--eq-surface) !important;
+    color: var(--eq-emerald-dark) !important;
+    border: 1px solid var(--eq-border) !important;
+    border-radius: 14px !important;
+}
+.back-button:hover { background: var(--eq-emerald-pale) !important; border-color: #c4d3c7 !important; }
+.page-heading h2 { color: #30483d; font-weight: 800; }
+.editor-card { padding: 32px; }
+.editor-card label, .wheel-toolbar label { color: #4e6257 !important; }
+.editor-card input, .editor-card select, .editor-card textarea,
+.wheel-toolbar select {
+    background: #f8f6ef !important;
+    color: var(--eq-text) !important;
+    border: 1px solid #dedfd4 !important;
+    border-radius: 14px !important;
+}
+.editor-card input:focus, .editor-card select:focus, .editor-card textarea:focus,
+.wheel-toolbar select:focus {
+    border-color: #71917d !important;
+    box-shadow: 0 0 0 4px rgba(68, 111, 85, .11) !important;
+}
+.divider { background: #e8e7dd !important; }
+.primary-button, .save-button {
+    border-radius: 15px !important;
+    background: var(--eq-emerald) !important;
+    color: #fff !important;
+    box-shadow: 0 6px 14px rgba(42, 82, 64, .12);
+}
+.primary-button:hover, .save-button:hover { background: var(--eq-emerald-dark) !important; }
+.question-item, .test-item { box-shadow: 0 4px 14px rgba(45, 63, 51, .035) !important; }
+.question-item:hover, .test-item:hover { border-color: #c8d7ca !important; }
+.delete-button { background: #f7e9e5 !important; color: #9c5548 !important; border-radius: 11px !important; }
+.edit-button, .wheel-small-button { background: #e7eee6 !important; color: #345b49 !important; border-radius: 11px !important; }
+
+#game-container { border-radius: 28px !important; }
+.game-top, .timer-number, .listening-audio-status { color: var(--eq-emerald) !important; }
+.timer-track { background: #e6e9df !important; }
+#timer-progress { background: linear-gradient(90deg, #315b4d, #72927a) !important; }
+.game-answer {
+    background: #f0f2e9 !important;
+    border: 2px solid #e3e7dc !important;
+    border-radius: 19px !important;
+    color: #34483d !important;
+}
+.game-answer:hover:not(:disabled) {
+    border-color: #8ca995 !important;
+    background: #e8eee6 !important;
+    box-shadow: 0 7px 18px rgba(49, 91, 77, .09) !important;
+}
+.game-answer.selected:not(.correct):not(.wrong),
+.game-answer.selected:not(.correct):not(.wrong):hover {
+    background: #315b4d !important;
+    border-color: #24483d !important;
+    color: #fff !important;
+    box-shadow: 0 0 0 4px rgba(49, 91, 77, .13) !important;
+}
+.game-answer.correct { background: #e2eee4 !important; border-color: #71977b !important; color: #315b43 !important; }
+.game-answer.wrong { background: #f6e8e3 !important; border-color: #d69b8d !important; color: #985345 !important; }
+.game-feedback { background: #e5eee5 !important; color: #315b43 !important; border-radius: 18px !important; }
+.game-result-card {
+    background: linear-gradient(145deg, #fcfaf5, #edf2e9) !important;
+    border-color: #dfe6db !important;
+}
+.game-result-card h2 { color: #30483d !important; }
+.game-result-card p strong { color: var(--eq-emerald) !important; }
+.game-result-card h2:nth-of-type(2) { color: #315b4d !important; background: #e5eee5 !important; border-radius: 18px !important; }
+
+.image-preview-box, #listening-player-image-box { background: #f0eee5 !important; border-radius: 18px !important; }
+.game-question-image img { border-radius: 20px !important; }
+.listening-audio-panel {
+    background: linear-gradient(145deg, #eef2e9, #f8f6ef) !important;
+    border: 1px solid #dfe6db !important;
+    border-radius: 24px !important;
+}
+.listening-audio-panel h3, .listening-question-item strong { color: #30483d !important; }
+.listening-question-item { background: #f7f5ee !important; border: 1px solid #e5e5da !important; border-radius: 17px !important; }
+.listening-correct-answers { background: #e7efe6 !important; border-color: #d3e0d2 !important; border-radius: 18px !important; }
+.listening-correct-answers h3, .listening-correct-item strong { color: #315b43 !important; }
+.listening-correct-item { border-color: #d5e1d4 !important; color: #496b55 !important; }
+
+/* Lucky Wheel: softer emerald and muted gold accents */
+.wheel-toolbar { border-radius: 20px !important; }
+.wheel-stage { background: linear-gradient(145deg, #e8eee5, #f4f0e5) !important; border: 1px solid #dfe5d9; border-radius: 28px !important; }
+.wheel-pointer { color: #315b4d !important; text-shadow: 0 2px 5px rgba(255,255,255,.8) !important; }
+.wheel-spin-button {
+    background: linear-gradient(145deg, #d7c69a, #b9a879) !important;
+    color: #3e3a2d !important;
+    border-color: #fcfaf5 !important;
+    box-shadow: 0 6px 18px rgba(67, 63, 45, .18) !important;
+}
+.wheel-team-row { border-radius: 15px !important; }
+.team-one { background: #e8eee8 !important; }
+.team-two { background: #f0eee5 !important; }
+.wheel-team-actions button { color: #315b4d !important; border-radius: 11px !important; }
+.wheel-task-label { color: #718778 !important; }
+.wheel-task-card h3 { color: #30483d !important; }
+.wheel-task-question { color: #293a34 !important; }
+.wheel-task-option { background: #edf1e9 !important; color: #3d5548 !important; border-radius: 14px !important; }
+.wheel-task-answer { background: #e2eee4 !important; color: #315b43 !important; border-radius: 14px !important; }
+.wheel-answer-button { background: #eee9d9 !important; color: #6f5d35 !important; }
+.wheel-correct-button { background: #e4ece4 !important; color: #315b43 !important; }
+.team-two-button { background: #eceee6 !important; color: #526b5b !important; }
+.wheel-next-button { background: #315b4d !important; color: #fff !important; }
+.wheel-teacher-note { background: #e8eee6 !important; color: #496b55 !important; border-radius: 16px !important; }
+
+/* Consistent rounded geometry for dynamically generated controls */
+button, input, select, textarea, .card, .panel, .modal,
+.menu-card, .editor-card, .question-item, .test-item,
+.wheel-scoreboard, .wheel-task-card { border-radius: 14px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid rgba(67, 111, 83, .22);
+    outline-offset: 2px;
+}
+::selection { background: #d7e5d8; color: #24483d; }
+
+@media (max-width: 750px) {
+    .app { padding: 18px; }
+    .welcome { border-radius: 24px !important; }
+    .editor-card { padding: 22px !important; }
+}
