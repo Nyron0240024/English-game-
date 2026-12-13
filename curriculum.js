@@ -1,7 +1,7 @@
 // ENGLISH QUEST — COMPLETE CEFR CURRICULUM v2
 (function(){
   const data = window.ENGLISH_QUEST_CURRICULUM;
-  if (!data || data.version !== 2) return;
+  if (!data || data.version !== 3) return;
   const vocabKey = "english-quest-vocabulary";
   const testKey = "english-quest-tests";
   try {
@@ -29,5 +29,5 @@
     if (typeof renderTests==='function') renderTests();
     if (typeof renderPlayTests==='function') renderPlayTests();
   } catch(e){ console.error('Curriculum tests install failed:',e); }
-  console.info('English Quest CEFR curriculum v2 installed: 400 words, 20 tests, 400 questions.');
+  console.info('English Quest CEFR curriculum v3 installed: 616 words, 50 tests, 1000 questions.');
 })();
