@@ -9,7 +9,8 @@ const luckyWheelSegments = [
     { key: "school", label: "SCHOOL", emoji: "🎒", color: "#65c9e8" },
     { key: "grammar", label: "GRAMMAR", emoji: "🧩", color: "#8e8af5" },
     { key: "speaking", label: "SPEAKING", emoji: "🗣️", color: "#c58be9" },
-    { key: "mixed", label: "MIX IT!", emoji: "⭐", color: "#f28db8" }
+    { key: "mixed", label: "MIX IT!", emoji: "⭐", color: "#f28db8" },
+    { key: "words", label: "CEFR WORDS", emoji: "📚", color: "#7c8cf8" }
 ];
 
 const luckyWheelTasks = {
@@ -141,11 +142,57 @@ function getWheelPack() {
 function getWheelAge() {
     return document.getElementById("wheel-age")?.value || "young";
 }
+function getWheelLevel() {
+    return document.getElementById("wheel-level")?.value || "A1";
+}
+function getCEFRWordTasks() {
+    const curriculum = window.ENGLISH_QUEST_CURRICULUM;
+    if (!curriculum || !Array.isArray(curriculum.vocabulary)) return [];
+    const level = getWheelLevel();
+    const packs = level === "ALL" ? curriculum.vocabulary : curriculum.vocabulary.filter(p => p.title.startsWith(level + " Vocabulary"));
+    return packs.flatMap(pack => pack.words.map((w, index) => {
+        const mode = index % 3;
+        const level = pack.title.split(" ")[0];
+        if (mode === 1) {
+            const distractors = pack.words.filter(x => x[0] !== w[0]).sort(() => Math.random() - 0.5).slice(0, 3).map(x => x[0]);
+            const options = [...distractors, w[0]].sort(() => Math.random() - 0.5);
+            return {
+                q: `Choose the word that completes the sentence: “${w[2].replace(new RegExp(w[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), "_____ ") }”`,
+                options, a: `${w[0]} — ${w[1]}`, ru: `${level} • Choose by meaning and context.`,
+                category: { label: level + " CONTEXT", emoji: "🧩" }
+            };
+        }
+        if (mode === 2) {
+            return {
+                q: `Speaking challenge: use “${w[0]}” in your own sentence.`,
+                a: `Meaning: ${w[1]}. Example: ${w[2]}`, ru: `${level} • Say a complete sentence aloud.`,
+                category: { label: level + " SPEAKING", emoji: "🗣️" }
+            };
+        }
+        return {
+            q: `What does “${w[0]}” mean in Russian?`,
+            options: makeCEFROptions(w, pack.words),
+            a: `${w[1]} — Example: ${w[2]}`,
+            ru: `${level} • Translate the word, then say it aloud.`,
+            category: { label: level + " VOCABULARY", emoji: w[3] || "📚" }
+        };
+    }));
+}
+function makeCEFROptions(word, words) {
+    const pool = words.filter(w => w[1] !== word[1]);
+    const chosen = [];
+    while (pool.length && chosen.length < 3) {
+        const item = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        if (!chosen.includes(item[1])) chosen.push(item[1]);
+    }
+    return [...chosen, word[1]].sort(() => Math.random() - 0.5);
+}
 function availableWheelSegments() {
     const pack = getWheelPack();
     return luckyWheelSegments.filter(s => pack === "mixed" || s.key === pack || (pack === "vocabulary" && ["fruits", "animals", "colors", "numbers", "school"].includes(s.key)));
 }
 function getWheelTasks(key) {
+    if (key === "words") return getCEFRWordTasks();
     const age = getWheelAge();
     if (key === "mixed") {
         const keys = ["fruits", "animals", "colors", "numbers", "school", "grammar", "speaking"];
