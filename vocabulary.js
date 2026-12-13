@@ -1,964 +1,264 @@
-// ENGLISH QUEST — VOCABULARY MODULE
+// ENGLISH QUEST — SUPABASE CLOUD SYNC
+// Public project URL and publishable key are intended for browser use.
+const SUPABASE_URL = "https://iiclxhfroaqkymainxdn.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-KydAWjq0s4Cq3gohiGNVw_evnz8K7W";
 
-const VOCABULARY_STORAGE_KEY = "english-quest-vocabulary";
-
-let vocabularySets = [];
-let vocabularyDraftWords = [];
-let vocabularyEditingSetId = null;
-let vocabularyEditingWordIndex = null;
-let vocabularyStudyCards = [];
-let vocabularyStudyIndex = 0;
-let vocabularyCardFlipped = false;
-
-try {
-    const savedVocabulary = JSON.parse(
-        localStorage.getItem(VOCABULARY_STORAGE_KEY) || "[]"
-    );
-
-    vocabularySets = Array.isArray(savedVocabulary)
-        ? savedVocabulary
-        : [];
-
-} catch (error) {
-    console.error("Не удалось загрузить Vocabulary:", error);
-    vocabularySets = [];
-}
-
-
-// ПОДКЛЮЧЕНИЕ К НАВИГАЦИИ
-
-const englishQuestOriginalShowSection = window.showSection;
-
-window.showSection = function(section) {
-    if (typeof englishQuestOriginalShowSection === "function") {
-        englishQuestOriginalShowSection(section);
+(() => {
+    if (!window.supabase?.createClient) {
+        alert("Не удалось загрузить модуль облачной базы. Проверь подключение к интернету.");
+        return;
     }
 
-    if (section === "vocabulary") {
-        backToVocabularyMenu();
-        renderVocabularySets();
-    }
-};
+    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    let currentUser = null;
+    let syncQueue = Promise.resolve();
+    let syncTimer = null;
+    let cloudReady = false;
 
+    const app = document.querySelector(".app");
+    const login = document.createElement("section");
+    login.id = "eq-cloud-login";
+    login.innerHTML = `
+      <div class="eq-login-card">
+        <div class="eq-login-icon">🎓</div>
+        <h1>English Quest</h1>
+        <p class="eq-login-subtitle">Вход преподавателя</p>
+        <form id="eq-login-form">
+          <label for="eq-email">Email</label>
+          <input id="eq-email" type="email" autocomplete="username" required placeholder="teacher@email.com">
+          <label for="eq-password">Пароль</label>
+          <input id="eq-password" type="password" autocomplete="current-password" required placeholder="Введите пароль">
+          <button type="submit" id="eq-login-button">Войти</button>
+          <p id="eq-login-message" role="status"></p>
+        </form>
+      </div>`;
+    document.body.appendChild(login);
 
-// СОХРАНЕНИЕ
+    const style = document.createElement("style");
+    style.textContent = `
+      #eq-cloud-login{min-height:100vh;display:grid;place-items:center;padding:24px;background:#f3f6fc;font-family:Arial,sans-serif;color:#202b45}
+      .eq-login-card{width:min(100%,420px);background:#fff;border-radius:22px;padding:34px;box-shadow:0 12px 40px rgba(40,50,100,.10)}
+      .eq-login-icon{font-size:42px;margin-bottom:12px}.eq-login-card h1{font-size:27px}.eq-login-subtitle{color:#8490a8;margin:8px 0 24px}
+      .eq-login-card label{display:block;font-weight:700;font-size:14px;margin:16px 0 7px}
+      .eq-login-card input{width:100%;padding:14px;border:1px solid #dfe4ee;border-radius:10px;font-size:15px;background:#fafbfe;color:#202b45}
+      #eq-login-button{width:100%;border:0;border-radius:11px;padding:14px;margin-top:22px;background:#6258e8;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+      #eq-login-button:disabled{opacity:.65;cursor:wait}#eq-login-message{min-height:20px;margin-top:14px;font-size:13px;color:#c33}
+      #eq-cloud-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:12px}
+      #eq-cloud-tools button{border:1px solid #dedcfb;background:#fff;color:#6258e8;padding:8px 11px;border-radius:10px;cursor:pointer;font-size:12px}
+      #eq-cloud-status{font-size:12px;color:#64748b}
+      @media(max-width:600px){.eq-login-card{padding:25px}}
+    `;
+    document.head.appendChild(style);
+    if (app) app.style.display = "none";
 
-function saveVocabularyData() {
-    try {
-        localStorage.setItem(
-            VOCABULARY_STORAGE_KEY,
-            JSON.stringify(vocabularySets)
-        );
-
-        return true;
-
-    } catch (error) {
-        console.error("Ошибка сохранения Vocabulary:", error);
-
-        alert(
-            "Не удалось сохранить набор. Попробуй убрать большие изображения из других разделов или освободить место в браузере."
-        );
-
-        return false;
-    }
-}
-
-
-// ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ
-
-function showVocabularyView(view) {
-    [
-        "vocabulary-menu",
-        "vocabulary-editor",
-        "vocabulary-study"
-    ].forEach(id => {
-        const element = document.getElementById(id);
-
-        if (element) {
-            element.classList.toggle("hidden", id !== view);
+    function message(text, isError = true) {
+        const el = document.getElementById("eq-login-message");
+        if (el) {
+            el.textContent = text;
+            el.style.color = isError ? "#c33" : "#16865b";
         }
-    });
-}
-
-function backToVocabularyMenu() {
-    showVocabularyView("vocabulary-menu");
-
-    vocabularyEditingSetId = null;
-    vocabularyEditingWordIndex = null;
-
-    renderVocabularySets();
-}
-
-
-// СОЗДАНИЕ И РЕДАКТИРОВАНИЕ НАБОРА
-
-function openVocabularyEditor(id = null) {
-    vocabularyEditingSetId = id;
-    vocabularyEditingWordIndex = null;
-
-    const titleInput = document.getElementById("vocabulary-title");
-
-    if (id !== null) {
-        const set = vocabularySets.find(
-            item => String(item.id) === String(id)
-        );
-
-        if (!set) {
-            return alert("Набор не найден.");
-        }
-
-        titleInput.value = set.title;
-
-        vocabularyDraftWords = set.words.map(word => ({
-            ...word
-        }));
-
-        document.getElementById(
-            "vocabulary-editor-heading"
-        ).textContent = "✏️ Редактирование набора";
-
-    } else {
-        titleInput.value = "";
-        vocabularyDraftWords = [];
-
-        document.getElementById(
-            "vocabulary-editor-heading"
-        ).textContent = "✏️ Создание набора";
     }
 
-    clearVocabularyWordForm();
-    renderVocabularyDraftWords();
-
-    showVocabularyView("vocabulary-editor");
-}
-
-
-// ОЧИСТКА ФОРМЫ СЛОВА
-
-function clearVocabularyWordForm() {
-    document.getElementById("vocabulary-word").value = "";
-    document.getElementById("vocabulary-translation").value = "";
-    document.getElementById("vocabulary-example").value = "";
-
-    document.getElementById(
-        "vocabulary-cancel-edit"
-    ).classList.add("hidden");
-
-    vocabularyEditingWordIndex = null;
-}
-
-
-// ДОБАВЛЕНИЕ СЛОВА
-
-function addVocabularyWord() {
-    const word = document
-        .getElementById("vocabulary-word")
-        .value.trim();
-
-    const translation = document
-        .getElementById("vocabulary-translation")
-        .value.trim();
-
-    const example = document
-        .getElementById("vocabulary-example")
-        .value.trim();
-
-    if (!word || !translation) {
-        alert("Заполни английское слово и его перевод.");
-        return;
-    }
-
-    const item = {
-        word,
-        translation,
-        example
-    };
-
-    if (vocabularyEditingWordIndex !== null) {
-        vocabularyDraftWords[vocabularyEditingWordIndex] = item;
-    } else {
-        vocabularyDraftWords.push(item);
-    }
-
-    clearVocabularyWordForm();
-    renderVocabularyDraftWords();
-}
-
-
-// РЕДАКТИРОВАНИЕ СЛОВА
-
-function editVocabularyWord(index) {
-    const item = vocabularyDraftWords[index];
-
-    if (!item) return;
-
-    vocabularyEditingWordIndex = index;
-
-    document.getElementById("vocabulary-word").value = item.word;
-
-    document.getElementById(
-        "vocabulary-translation"
-    ).value = item.translation;
-
-    document.getElementById(
-        "vocabulary-example"
-    ).value = item.example || "";
-
-    document.getElementById(
-        "vocabulary-cancel-edit"
-    ).classList.remove("hidden");
-
-    document.getElementById("vocabulary-word").focus();
-}
-
-function cancelVocabularyWordEdit() {
-    clearVocabularyWordForm();
-}
-
-
-// УДАЛЕНИЕ СЛОВА
-
-function deleteVocabularyWord(index) {
-    if (!confirm("Удалить это слово из набора?")) return;
-
-    vocabularyDraftWords.splice(index, 1);
-
-    clearVocabularyWordForm();
-    renderVocabularyDraftWords();
-}
-
-
-// ОТОБРАЖЕНИЕ СЛОВ В РЕДАКТОРЕ
-
-function renderVocabularyDraftWords() {
-    const container = document.getElementById(
-        "vocabulary-word-list"
-    );
-
-    if (!vocabularyDraftWords.length) {
-        container.innerHTML =
-            '<p class="empty-message">Пока нет слов. Добавь первое слово.</p>';
-
-        return;
-    }
-
-    container.innerHTML = vocabularyDraftWords.map((item, index) => `
-        <div class="question-item">
-
-            <strong>${escapeHTML(item.word)}</strong>
-            — ${escapeHTML(item.translation)}
-
-            ${item.example
-                ? `<p>${escapeHTML(item.example)}</p>`
-                : ""
-            }
-
-            <button
-                type="button"
-                class="edit-button"
-                onclick="editVocabularyWord(${index})">
-                Изменить
-            </button>
-
-            <button
-                type="button"
-                class="delete-button"
-                onclick="deleteVocabularyWord(${index})">
-                Удалить
-            </button>
-
-        </div>
-    `).join("");
-}
-
-
-// СОХРАНЕНИЕ НАБОРА
-
-function saveVocabularySet() {
-    const title = document
-        .getElementById("vocabulary-title")
-        .value.trim();
-
-    if (!title) {
-        alert("Введи название набора, например Fruits.");
-        return;
-    }
-
-    if (!vocabularyDraftWords.length) {
-        alert("Добавь хотя бы одно слово.");
-        return;
-    }
-
-    const previous = [...vocabularySets];
-
-    if (vocabularyEditingSetId !== null) {
-        const index = vocabularySets.findIndex(
-            item => String(item.id) === String(vocabularyEditingSetId)
-        );
-
-        if (index === -1) {
-            return alert("Набор не найден.");
-        }
-
-        vocabularySets[index] = {
-            ...vocabularySets[index],
-            title,
-            words: vocabularyDraftWords.map(word => ({
-                ...word
-            }))
+    function localCollections() {
+        return {
+            tests: Array.isArray(tests) ? tests : [],
+            listening: Array.isArray(listeningItems) ? listeningItems : [],
+            vocabulary: Array.isArray(vocabularySets) ? vocabularySets : []
         };
+    }
 
-    } else {
-        vocabularySets.push({
-            id: Date.now(),
-            title,
-            words: vocabularyDraftWords.map(word => ({
-                ...word
-            }))
+    function applyCollections(data) {
+        tests = Array.isArray(data.tests) ? data.tests : [];
+        listeningItems = Array.isArray(data.listening) ? data.listening : [];
+        vocabularySets = Array.isArray(data.vocabulary) ? data.vocabulary : [];
+
+        // Apply the new built-in CEFR library while preserving teacher-created content.
+        const curriculum = window.ENGLISH_QUEST_CURRICULUM;
+        if (curriculum && curriculum.version === 3) {
+            const oldVocabularyIds = new Set(curriculum.replaceVocabularyIds.map(Number));
+            const newVocabularyIds = new Set(curriculum.vocabulary.map(item => Number(item.id)));
+            vocabularySets = vocabularySets.filter(item =>
+                !oldVocabularyIds.has(Number(item.id)) && !newVocabularyIds.has(Number(item.id))
+            );
+            const builtInVocabulary = curriculum.vocabulary.map(set => ({
+                id: set.id,
+                title: set.title,
+                words: set.words.map(word => ({
+                    word: word[0], translation: word[1], example: word[2],
+                    image: typeof vocabularyEmojiImage === "function" ? vocabularyEmojiImage(word[3]) : "",
+                    emoji: word[3]
+                }))
+            }));
+            vocabularySets.push(...builtInVocabulary);
+
+            const oldTestIds = new Set(curriculum.replaceTestIds.map(Number));
+            const newTestIds = new Set(curriculum.tests.map(item => Number(item.id)));
+            tests = tests.filter(item =>
+                !oldTestIds.has(Number(item.id)) && !newTestIds.has(Number(item.id))
+            );
+            const builtInTests = curriculum.tests.map(test => ({
+                id: test.id,
+                title: test.title,
+                questions: test.questions.map(question => ({
+                    ...question,
+                    answers: [...question.answers]
+                }))
+            }));
+            tests.push(...builtInTests);
+        }
+
+        localStorage.setItem("english-quest-tests", JSON.stringify(tests));
+        localStorage.setItem("english-quest-listening", JSON.stringify(listeningItems));
+        localStorage.setItem("english-quest-vocabulary", JSON.stringify(vocabularySets));
+        if (typeof renderTests === "function") renderTests();
+        if (typeof renderPlayTests === "function") renderPlayTests();
+        if (typeof renderListeningList === "function") renderListeningList();
+        if (typeof renderVocabularySets === "function") renderVocabularySets();
+    }
+
+    function updateCloudStatus(text) {
+        const status = document.getElementById("eq-cloud-status");
+        if (status) status.textContent = text;
+    }
+
+    async function writeCloud() {
+        if (!currentUser || !cloudReady) return;
+        const data = localCollections();
+        updateCloudStatus("Синхронизация…");
+        const { error } = await client.from("english_quest_data").upsert({
+            user_id: currentUser.id,
+            tests: data.tests,
+            listening: data.listening,
+            vocabulary: data.vocabulary,
+            updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (error) {
+            console.error("Cloud sync error:", error);
+            updateCloudStatus("Ошибка синхронизации");
+            return;
+        }
+        updateCloudStatus("☁️ Синхронизировано");
+    }
+
+    function queueCloudSync() {
+        if (!currentUser || !cloudReady) return;
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => {
+            syncQueue = syncQueue.then(writeCloud).catch(error => {
+                console.error("Cloud queue error:", error);
+                updateCloudStatus("Ошибка синхронизации");
+            });
+        }, 450);
+    }
+
+    function addCloudControls() {
+        const header = document.querySelector(".header-right");
+        if (!header || document.getElementById("eq-cloud-tools")) return;
+        const tools = document.createElement("div");
+        tools.id = "eq-cloud-tools";
+        tools.innerHTML = `<span id="eq-cloud-status">☁️ Подключено</span><button type="button" id="eq-sync-now">Синхронизировать</button><button type="button" id="eq-logout">Выйти</button>`;
+        header.appendChild(tools);
+        document.getElementById("eq-sync-now").addEventListener("click", () => {
+            syncQueue = syncQueue.then(writeCloud);
+        });
+        document.getElementById("eq-logout").addEventListener("click", async () => {
+            await client.auth.signOut();
+            location.reload();
         });
     }
 
-    if (!saveVocabularyData()) {
-        vocabularySets = previous;
-        return;
-    }
-
-    alert("Набор слов сохранён!");
-
-    backToVocabularyMenu();
-}
-
-
-// СПИСОК НАБОРОВ
-
-function renderVocabularySets() {
-    const container = document.getElementById("vocabulary-list");
-
-    if (!container) return;
-
-    if (!vocabularySets.length) {
-        container.innerHTML =
-            '<p class="empty-message">Пока нет наборов слов. Создай первый!</p>';
-
-        return;
-    }
-
-    container.innerHTML = vocabularySets.map(set => `
-        <div class="test-item">
-
-            <h3>📖 ${escapeHTML(set.title)}</h3>
-
-            <p>${set.words.length} слов</p>
-
-            <button
-                class="primary-button"
-                onclick="startVocabularyStudy(${Number(set.id)})">
-                Изучать
-            </button>
-
-            <button
-                class="edit-button"
-                onclick="openVocabularyEditor(${Number(set.id)})">
-                Редактировать
-            </button>
-
-            <button
-                class="delete-button"
-                onclick="deleteVocabularySet(${Number(set.id)})">
-                Удалить
-            </button>
-
-        </div>
-    `).join("");
-}
-
-
-// УДАЛЕНИЕ НАБОРА
-
-function deleteVocabularySet(id) {
-    if (!confirm("Удалить весь набор слов?")) return;
-
-    const previous = [...vocabularySets];
-
-    vocabularySets = vocabularySets.filter(
-        item => String(item.id) !== String(id)
-    );
-
-    if (!saveVocabularyData()) {
-        vocabularySets = previous;
-    }
-
-    renderVocabularySets();
-}
-
-
-// НАЧАЛО ИЗУЧЕНИЯ
-
-function startVocabularyStudy(id) {
-    const set = vocabularySets.find(
-        item => String(item.id) === String(id)
-    );
-
-    if (!set || !set.words.length) {
-        return alert("В этом наборе пока нет слов.");
-    }
-
-    vocabularyStudyCards = set.words.map(word => ({
-        ...word
-    }));
-
-    vocabularyStudyIndex = 0;
-    vocabularyCardFlipped = false;
-
-    document.getElementById(
-        "vocabulary-study-title"
-    ).textContent = set.title;
-
-    showVocabularyView("vocabulary-study");
-
-    renderVocabularyCard();
-}
-
-
-// ОТОБРАЖЕНИЕ КАРТОЧКИ
-
-function renderVocabularyCard() {
-    const item = vocabularyStudyCards[vocabularyStudyIndex];
-
-    if (!item) return;
-
-    document.getElementById(
-        "vocabulary-study-progress"
-    ).textContent =
-        `Слово ${vocabularyStudyIndex + 1} из ${vocabularyStudyCards.length}`;
-
-    document.getElementById(
-        "vocabulary-card-label"
-    ).textContent =
-        vocabularyCardFlipped ? "ПЕРЕВОД" : "ENGLISH WORD";
-
-    document.getElementById(
-        "vocabulary-card-main"
-    ).textContent =
-        vocabularyCardFlipped ? item.translation : item.word;
-
-    document.getElementById(
-        "vocabulary-card-example"
-    ).textContent =
-        vocabularyCardFlipped ? (item.example || "") : "";
-
-    document.getElementById(
-        "vocabulary-card-hint"
-    ).textContent =
-        vocabularyCardFlipped
-            ? "Нажми, чтобы вернуться к слову"
-            : "Нажми, чтобы увидеть перевод";
-}
-
-
-// ПЕРЕВОРОТ КАРТОЧКИ
-
-function flipVocabularyCard() {
-    vocabularyCardFlipped = !vocabularyCardFlipped;
-
-    renderVocabularyCard();
-}
-
-
-// СЛЕДУЮЩЕЕ СЛОВО
-
-function nextVocabularyCard() {
-    vocabularyStudyIndex =
-        (vocabularyStudyIndex + 1) % vocabularyStudyCards.length;
-
-    vocabularyCardFlipped = false;
-
-    renderVocabularyCard();
-}
-
-
-// ПРЕДЫДУЩЕЕ СЛОВО
-
-function previousVocabularyCard() {
-    vocabularyStudyIndex =
-        (vocabularyStudyIndex - 1 + vocabularyStudyCards.length)
-        % vocabularyStudyCards.length;
-
-    vocabularyCardFlipped = false;
-
-    renderVocabularyCard();
-}
-
-
-// ПЕРЕМЕШИВАНИЕ СЛОВ
-
-function shuffleVocabularyCards() {
-    for (
-        let i = vocabularyStudyCards.length - 1;
-        i > 0;
-        i--
-    ) {
-        const j = Math.floor(Math.random() * (i + 1));
-
-        [
-            vocabularyStudyCards[i],
-            vocabularyStudyCards[j]
-        ] = [
-            vocabularyStudyCards[j],
-            vocabularyStudyCards[i]
-        ];
-    }
-
-    vocabularyStudyIndex = 0;
-    vocabularyCardFlipped = false;
-
-    renderVocabularyCard();
-}
-// ============================================
-// ENGLISH QUEST — STARTER VOCABULARY LIBRARY
-// 4 LEVELS × 50 WORDS = 200 WORDS
-// ============================================
-
-const STARTER_VOCABULARY = [
-{
-    id: 910001,
-    title: "Basic English (A1)",
-    words: [
-        ["cat","кот","I have a cat.","🐱"],
-        ["dog","собака","The dog is big.","🐶"],
-        ["bird","птица","The bird can fly.","🐦"],
-        ["fish","рыба","I see a fish.","🐠"],
-        ["rabbit","кролик","The rabbit is white.","🐰"],
-        ["horse","лошадь","The horse can run.","🐴"],
-        ["cow","корова","The cow gives milk.","🐮"],
-        ["pig","свинья","The pig is pink.","🐷"],
-        ["apple","яблоко","I eat an apple.","🍎"],
-        ["banana","банан","The banana is yellow.","🍌"],
-        ["orange","апельсин","I like oranges.","🍊"],
-        ["bread","хлеб","I eat bread.","🍞"],
-        ["milk","молоко","I drink milk.","🥛"],
-        ["water","вода","Water is important.","💧"],
-        ["egg","яйцо","I have an egg.","🥚"],
-        ["cheese","сыр","I like cheese.","🧀"],
-        ["cake","торт","The cake is sweet.","🎂"],
-        ["rice","рис","We eat rice.","🍚"],
-        ["red","красный","My bag is red.","🔴"],
-        ["blue","синий","The sky is blue.","🔵"],
-        ["green","зелёный","The grass is green.","🟢"],
-        ["yellow","жёлтый","The sun is yellow.","🟡"],
-        ["black","чёрный","My shoes are black.","⚫"],
-        ["white","белый","The snow is white.","⚪"],
-        ["mother","мама","My mother is kind.","👩"],
-        ["father","папа","My father is tall.","👨"],
-        ["sister","сестра","My sister is nice.","👧"],
-        ["brother","брат","My brother is funny.","👦"],
-        ["family","семья","I love my family.","👨‍👩‍👧"],
-        ["friend","друг","He is my friend.","🧑‍🤝‍🧑"],
-        ["house","дом","This is my house.","🏠"],
-        ["room","комната","My room is clean.","🛏️"],
-        ["door","дверь","Open the door.","🚪"],
-        ["window","окно","Look at the window.","🪟"],
-        ["table","стол","The book is on the table.","🪑"],
-        ["chair","стул","Sit on the chair.","💺"],
-        ["book","книга","I read a book.","📘"],
-        ["pen","ручка","I have a blue pen.","🖊️"],
-        ["school","школа","I go to school.","🏫"],
-        ["teacher","учитель","My teacher is nice.","👩‍🏫"],
-        ["student","ученик","I am a student.","🎒"],
-        ["sun","солнце","The sun is bright.","☀️"],
-        ["moon","луна","The moon is beautiful.","🌙"],
-        ["star","звезда","I see a star.","⭐"],
-        ["tree","дерево","The tree is tall.","🌳"],
-        ["flower","цветок","This flower is beautiful.","🌸"],
-        ["car","машина","My car is blue.","🚗"],
-        ["bus","автобус","I go by bus.","🚌"],
-        ["one","один","I have one apple.","1️⃣"],
-        ["two","два","I have two pencils.","2️⃣"]
-    ]
-},
-
-{
-    id: 910002,
-    title: "Everyday English (A2)",
-    words: [
-        ["breakfast","завтрак","I have breakfast at seven.","🍳"],
-        ["lunch","обед","We have lunch together.","🥗"],
-        ["dinner","ужин","Dinner is ready.","🍽️"],
-        ["kitchen","кухня","My mother is in the kitchen.","🍳"],
-        ["bathroom","ванная","The bathroom is clean.","🛁"],
-        ["bedroom","спальня","My bedroom is small.","🛏️"],
-        ["garden","сад","There are flowers in the garden.","🌷"],
-        ["clothes","одежда","My clothes are clean.","👕"],
-        ["jacket","куртка","Wear your jacket.","🧥"],
-        ["shoes","обувь","My shoes are new.","👟"],
-        ["weather","погода","The weather is nice today.","🌤️"],
-        ["rain","дождь","I can hear the rain.","🌧️"],
-        ["snow","снег","Children play in the snow.","❄️"],
-        ["cloud","облако","A cloud is in the sky.","☁️"],
-        ["mountain","гора","The mountain is high.","⛰️"],
-        ["river","река","The river is long.","🏞️"],
-        ["beach","пляж","We are at the beach.","🏖️"],
-        ["forest","лес","The forest is green.","🌲"],
-        ["travel","путешествовать","I love to travel.","✈️"],
-        ["airport","аэропорт","We are at the airport.","🛫"],
-        ["hotel","отель","Our hotel is comfortable.","🏨"],
-        ["ticket","билет","I bought a ticket.","🎫"],
-        ["train","поезд","The train is fast.","🚆"],
-        ["bicycle","велосипед","I ride my bicycle.","🚲"],
-        ["shop","магазин","I go to the shop.","🏪"],
-        ["market","рынок","The market is busy.","🛒"],
-        ["money","деньги","I need some money.","💵"],
-        ["price","цена","What is the price?","🏷️"],
-        ["doctor","врач","The doctor helps people.","🩺"],
-        ["hospital","больница","He is in hospital.","🏥"],
-        ["healthy","здоровый","Fruit is healthy.","🥦"],
-        ["exercise","упражнение","I do exercise every day.","🏃"],
-        ["break","перерыв","Let's take a break.","☕"],
-        ["holiday","каникулы","We have a holiday.","🏝️"],
-        ["weekend","выходные","I relax at the weekend.","🎉"],
-        ["morning","утро","I wake up in the morning.","🌅"],
-        ["evening","вечер","I read in the evening.","🌆"],
-        ["always","всегда","I always brush my teeth.","🔁"],
-        ["usually","обычно","I usually walk to school.","🚶"],
-        ["sometimes","иногда","I sometimes watch TV.","📺"],
-        ["never","никогда","I never drink coffee at night.","🚫"],
-        ["careful","осторожный","Be careful on the road.","⚠️"],
-        ["friendly","дружелюбный","Our neighbours are friendly.","😊"],
-        ["beautiful","красивый","The city is beautiful.","🌆"],
-        ["expensive","дорогой","This phone is expensive.","📱"],
-        ["cheap","дешёвый","This bag is cheap.","👜"],
-        ["hungry","голодный","I am hungry.","🍔"],
-        ["thirsty","испытывающий жажду","She is thirsty.","🥤"],
-        ["interesting","интересный","This book is interesting.","📚"],
-        ["important","важный","English is important.","💡"]
-    ]
-},
-
-{
-    id: 910003,
-    title: "Intermediate (B1)",
-    words: [
-        ["achievement","достижение","Winning was a great achievement.","🏆"],
-        ["advice","совет","Thank you for your advice.","💬"],
-        ["advantage","преимущество","This plan has an advantage.","👍"],
-        ["appointment","встреча","I have a doctor's appointment.","📅"],
-        ["behavior","поведение","Good behavior is important.","🤝"],
-        ["challenge","испытание","Learning English is a challenge.","🧗"],
-        ["choice","выбор","It was a difficult choice.","🔀"],
-        ["community","сообщество","Our community is helpful.","🏘️"],
-        ["competition","соревнование","She won the competition.","🥇"],
-        ["confidence","уверенность","Practice builds confidence.","💪"],
-        ["decision","решение","I made a decision.","🧠"],
-        ["development","развитие","Education supports development.","📈"],
-        ["education","образование","Education opens doors.","🎓"],
-        ["environment","окружающая среда","We must protect the environment.","🌍"],
-        ["experience","опыт","It was a useful experience.","🧭"],
-        ["goal","цель","My goal is to improve.","🎯"],
-        ["habit","привычка","Reading is a good habit.","📖"],
-        ["health","здоровье","Health is very important.","❤️"],
-        ["improvement","улучшение","I can see an improvement.","⬆️"],
-        ["knowledge","знания","Knowledge comes from learning.","📚"],
-        ["language","язык","Language connects people.","🗣️"],
-        ["memory","память","Music can improve memory.","🧩"],
-        ["opportunity","возможность","This is a great opportunity.","🚪"],
-        ["opinion","мнение","What is your opinion?","💭"],
-        ["organization","организация","The organization helps children.","🏢"],
-        ["performance","выступление","Her performance was excellent.","🎭"],
-        ["permission","разрешение","You need permission to enter.","🔑"],
-        ["population","население","The population is growing.","👥"],
-        ["relationship","отношения","Trust builds a relationship.","🤝"],
-        ["responsibility","ответственность","It is my responsibility.","📋"],
-        ["solution","решение","We found a solution.","🧩"],
-        ["success","успех","Hard work brings success.","🌟"],
-        ["suggestion","предложение","That is a good suggestion.","💡"],
-        ["technology","технология","Technology changes our lives.","💻"],
-        ["tradition","традиция","This is an old tradition.","🎎"],
-        ["volunteer","волонтёр","I work as a volunteer.","🙋"],
-        ["achieve","достигать","You can achieve your goals.","🏅"],
-        ["avoid","избегать","Try to avoid mistakes.","🚧"],
-        ["compare","сравнивать","Compare the two pictures.","⚖️"],
-        ["consider","рассматривать","Please consider my idea.","🤔"],
-        ["develop","развивать","We develop new skills.","🌱"],
-        ["encourage","поощрять","Teachers encourage students.","👏"],
-        ["improve","улучшать","I want to improve my English.","📈"],
-        ["manage","справляться","She can manage her time.","🗓️"],
-        ["prepare","готовить","We prepare for the exam.","📝"],
-        ["protect","защищать","We protect wild animals.","🛡️"],
-        ["realize","осознавать","I realize my mistake.","💡"],
-        ["reduce","уменьшать","We should reduce waste.","♻️"],
-        ["require","требовать","This job requires experience.","📌"],
-        ["support","поддерживать","My friends support me.","🤗"]
-    ]
-},
-
-{
-    id: 910004,
-    title: "Upper Intermediate (B2)",
-    words: [
-        ["analysis","анализ","The analysis shows clear results.","📊"],
-        ["approach","подход","We need a different approach.","🧭"],
-        ["assumption","предположение","That assumption may be wrong.","💭"],
-        ["awareness","осведомлённость","Public awareness is increasing.","🔎"],
-        ["circumstance","обстоятельство","The circumstances have changed.","🌦️"],
-        ["consequence","последствие","Every action has a consequence.","⚖️"],
-        ["contribution","вклад","Her contribution was valuable.","🤲"],
-        ["controversy","спор","The decision caused controversy.","🗯️"],
-        ["conventional","традиционный","This is a conventional method.","📐"],
-        ["criterion","критерий","Price is one important criterion.","📏"],
-        ["distribution","распределение","The distribution is unequal.","📦"],
-        ["emphasis","акцент","The teacher puts emphasis on grammar.","🎯"],
-        ["evidence","доказательство","We need more evidence.","🔬"],
-        ["expenditure","расходы","Government expenditure increased.","💸"],
-        ["framework","структура","We need a clear framework.","🏗️"],
-        ["fundamental","основополагающий","Trust is fundamental to teamwork.","🧱"],
-        ["hypothesis","гипотеза","The experiment tests a hypothesis.","🧪"],
-        ["implication","последствие","We discussed the implications.","🔗"],
-        ["incentive","стимул","The prize is an incentive.","🏅"],
-        ["inequality","неравенство","Education can reduce inequality.","⚖️"],
-        ["innovation","инновация","Innovation changes industries.","🚀"],
-        ["insight","понимание","The report offers useful insight.","🔍"],
-        ["interpretation","интерпретация","There are different interpretations.","🧠"],
-        ["investment","инвестиция","Education is a long-term investment.","💰"],
-        ["legislation","законодательство","New legislation was introduced.","📜"],
-        ["objective","цель","Our main objective is clear.","🎯"],
-        ["perspective","точка зрения","Try to see another perspective.","🔭"],
-        ["phenomenon","явление","This phenomenon is unusual.","🌌"],
-        ["priority","приоритет","Safety is our first priority.","🥇"],
-        ["procedure","процедура","Follow the correct procedure.","📝"],
-        ["proportion","пропорция","A large proportion agreed.","📐"],
-        ["regulation","правило","The regulation protects consumers.","📋"],
-        ["resource","ресурс","Time is a valuable resource.","🧰"],
-        ["strategy","стратегия","We need a new strategy.","♟️"],
-        ["sustainable","устойчивый","We need sustainable solutions.","🌱"],
-        ["trend","тенденция","This trend is becoming popular.","📈"],
-        ["validity","достоверность","We checked the validity of the data.","✅"],
-        ["welfare","благополучие","Child welfare is essential.","❤️"],
-        ["acquire","приобретать","Students acquire new skills.","📚"],
-        ["adapt","адаптироваться","People adapt to change.","🦎"],
-        ["allocate","распределять","We allocate resources carefully.","📦"],
-        ["anticipate","предвидеть","We anticipate further changes.","🔮"],
-        ["clarify","прояснять","Could you clarify your point?","💡"],
-        ["compensate","компенсировать","The company will compensate workers.","💵"],
-        ["confront","сталкиваться","We must confront the problem.","🛡️"],
-        ["demonstrate","демонстрировать","The results demonstrate progress.","📉"],
-        ["enhance","улучшать","Exercise can enhance concentration.","✨"],
-        ["establish","создавать","They established a new company.","🏢"],
-        ["evaluate","оценивать","We evaluate the results.","📊"],
-        ["implement","осуществлять","They implement the new policy.","⚙️"],
-        ["maintain","поддерживать","It is important to maintain balance.","⚖️"]
-    ]
-}
-];
-
-
-// ============================================
-// CREATE CARTOON-STYLE OFFLINE WORD IMAGES
-// ============================================
-
-function vocabularyEmojiImage(emoji) {
-    const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="240" height="200" viewBox="0 0 240 200">
-            <rect x="8" y="8" width="224" height="184" rx="30" fill="#eee9ff"/>
-            <circle cx="120" cy="98" r="70" fill="#ffffff"/>
-            <text x="120" y="125" text-anchor="middle"
-                font-size="92" font-family="Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif">${emoji}</text>
-        </svg>
-    `;
-
-    return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
-}
-
-
-// ============================================
-// ADD DEFAULT SETS WITHOUT DELETING USER DATA
-// ============================================
-
-function installStarterVocabulary() {
-    let changed = false;
-
-    STARTER_VOCABULARY.forEach(set => {
-        const exists = vocabularySets.some(
-            saved => Number(saved.id) === set.id
-        );
-
-        if (!exists) {
-            vocabularySets.push({
-                id: set.id,
-                title: set.title,
-                words: set.words.map(item => ({
-                    word: item[0],
-                    translation: item[1],
-                    example: item[2],
-                    image: vocabularyEmojiImage(item[3]),
-                    emoji: item[3]
-                }))
-            });
-
-            changed = true;
+    async function enterApp(user) {
+        currentUser = user;
+        message("Проверяем облачные данные…", false);
+        const { data, error } = await client.from("english_quest_data")
+            .select("tests,listening,vocabulary")
+            .eq("user_id", user.id)
+            .maybeSingle();
+        if (error) {
+            message("Не удалось загрузить данные: " + error.message);
+            return;
         }
+
+        if (data) {
+            applyCollections(data);
+        } else {
+            // First sign-in on the teacher's original device: migrate existing local data.
+            const local = localCollections();
+            const hasLocal = local.tests.length || local.listening.length || local.vocabulary.length;
+            const initial = hasLocal ? local : { tests: [], listening: [], vocabulary: [] };
+            applyCollections(initial);
+            cloudReady = true;
+            await writeCloud();
+        }
+
+        cloudReady = true;
+        // Persist curriculum replacement/upgrade to the teacher's cloud record.
+        await writeCloud();
+        login.style.display = "none";
+        if (app) app.style.display = "block";
+        addCloudControls();
+        if (typeof renderTests === "function") renderTests();
+        if (typeof renderPlayTests === "function") renderPlayTests();
+        if (typeof renderListeningList === "function") renderListeningList();
+        if (typeof renderVocabularySets === "function") renderVocabularySets();
+        updateCloudStatus("☁️ Синхронизировано");
+    }
+
+    document.getElementById("eq-login-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = document.getElementById("eq-login-button");
+        button.disabled = true;
+        button.textContent = "Входим…";
+        message("");
+        const email = document.getElementById("eq-email").value.trim();
+        const password = document.getElementById("eq-password").value;
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        button.disabled = false;
+        button.textContent = "Войти";
+        if (error) {
+            message("Не удалось войти. Проверь email и пароль.");
+            console.error(error);
+            return;
+        }
+        await enterApp(data.user);
     });
 
-    if (changed) {
-        saveVocabularyData();
+    // Keep the existing local save behavior and additionally sync successful saves to cloud.
+    const originalSaveData = window.saveData;
+    if (typeof originalSaveData === "function") {
+        window.saveData = function() {
+            const ok = originalSaveData.apply(this, arguments);
+            if (ok) queueCloudSync();
+            return ok;
+        };
     }
-}
-
-
-// ============================================
-// SHOW WORD ILLUSTRATION ON FLASHCARD
-// ============================================
-
-function addVocabularyCardImage() {
-    const card = document.getElementById("vocabulary-card");
-    if (!card) return;
-
-    let image = document.getElementById("vocabulary-card-image");
-
-    if (!image) {
-        image = document.createElement("img");
-        image.id = "vocabulary-card-image";
-        image.alt = "Мультяшная иллюстрация слова";
-        image.style.width = "180px";
-        image.style.height = "150px";
-        image.style.objectFit = "contain";
-        image.style.margin = "0 auto 12px";
-        card.insertBefore(image, card.firstChild);
+    const originalSaveListening = window.saveListeningData;
+    if (typeof originalSaveListening === "function") {
+        window.saveListeningData = function() {
+            const ok = originalSaveListening.apply(this, arguments);
+            if (ok) queueCloudSync();
+            return ok;
+        };
     }
-
-    const item = vocabularyStudyCards[vocabularyStudyIndex];
-
-    if (item && item.image) {
-        image.src = item.image;
-        image.style.display = "block";
-    } else {
-        image.style.display = "none";
-    }
-}
-
-
-// Preserve the existing card renderer and add the illustration.
-const originalVocabularyCardRenderer = renderVocabularyCard;
-
-renderVocabularyCard = function() {
-    originalVocabularyCardRenderer();
-    addVocabularyCardImage();
-};
-
-
-// Install the library after the page scripts load.
-installStarterVocabulary();
-
-if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", renderVocabularySets);
-} else {
-    renderVocabularySets();
-}
-// ============================================
-// VOCABULARY — FINAL DESIGN IMPROVEMENTS
-// ============================================
-
-// Убираем подсказку под словом
-function hideVocabularyHint() {
-    const hint = document.getElementById("vocabulary-card-hint");
-
-    if (hint) {
-        hint.style.display = "none";
-    }
-}
-
-// Обновляем карточку при каждом перевороте
-const previousVocabularyRenderer = renderVocabularyCard;
-
-renderVocabularyCard = function() {
-    previousVocabularyRenderer();
-    hideVocabularyHint();
-};
-
-
-// Красивый стиль кнопок Vocabulary
-const vocabularyDesign = document.createElement("style");
-
-vocabularyDesign.textContent = `
-    #vocabulary-study .editor-card button {
-        border-radius: 15px;
-        padding: 13px 23px;
-        font-size: 15px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.25s ease;
-        border: 1px solid transparent;
-        box-shadow: 0 5px 12px rgba(75, 45, 150, 0.12);
+    const originalSaveVocabulary = window.saveVocabularyData;
+    if (typeof originalSaveVocabulary === "function") {
+        window.saveVocabularyData = function() {
+            const ok = originalSaveVocabulary.apply(this, arguments);
+            if (ok) queueCloudSync();
+            return ok;
+        };
     }
 
-    #vocabulary-study .editor-card .primary-button {
-        background: linear-gradient(135deg, #8b5cf6, #6235d9);
-        color: white;
-        border: none;
-        box-shadow: 0 5px 15px rgba(105, 65, 220, 0.3);
-    }
-
-    #vocabulary-study .editor-card .edit-button {
-        background: linear-gradient(135deg, #ffffff, #f0ebff);
-        color: #5733a5;
-        border: 1px solid #d8ccff;
-    }
-
-    #vocabulary-study .editor-card button:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 9px 20px rgba(95, 60, 180, 0.22);
-    }
-
-    #vocabulary-study .editor-card button:active {
-        transform: scale(0.96);
-    }
-
-    #vocabulary-study .editor-card button:focus-visible {
-        outline: 3px solid rgba(139, 92, 246, 0.35);
-        outline-offset: 3px;
-    }
-
-    #vocabulary-card {
-        border: 2px solid #e2d5ff;
-        box-shadow: 0 12px 30px rgba(100, 65, 180, 0.12);
-        transition: transform 0.25s ease, box-shadow 0.25s ease;
-    }
-
-    #vocabulary-card:hover {
-        box-shadow: 0 16px 35px rgba(100, 65, 180, 0.2);
-    }
-
-    #vocabulary-card-main {
-        color: #38206f;
-        font-weight: 800;
-    }
-
-    #vocabulary-card-label {
-        color: #7954ca;
-        font-weight: 800;
-        letter-spacing: 2px;
-    }
-
-    #vocabulary-card-example {
-        color: #6444a4;
-        font-size: 18px;
-        font-weight: 600;
-        margin-top: 12px;
-    }
-
-    @media (max-width: 600px) {
-        #vocabulary-study .editor-card button {
-            padding: 11px 16px;
-            font-size: 14px;
+    (async () => {
+        const { data, error } = await client.auth.getSession();
+        if (error) {
+            message("Ошибка проверки входа. Обнови страницу.");
+            return;
         }
-
-        #vocabulary-card {
-            min-height: 220px !important;
+        if (data.session?.user) {
+            await enterApp(data.session.user);
+        } else {
+            login.style.display = "grid";
         }
-    }
-`;
-
-document.head.appendChild(vocabularyDesign);
-
-
-// Убираем подсказку сразу после загрузки
-hideVocabularyHint();
+    })();
+})();
