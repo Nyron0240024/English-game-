@@ -1,0 +1,24 @@
+ENGLISH QUEST — CEFR EXPANSION v3
+
+Included:
+- A1: 122 vocabulary entries
+- A2: 123 vocabulary entries
+- B1: 121 vocabulary entries
+- B2: 120 vocabulary entries
+- C1: 130 vocabulary entries
+- Total built-in vocabulary: 616 entries
+- 30 new tests, 20 questions each = 600 new questions
+- 50 built-in tests / 1,000 questions total (including the previous 400)
+- Lucky Wheel: CEFR Vocabulary Challenge, level selector A1–C1 / all levels, with translation, context and speaking rounds.
+
+Update:
+1. Extract this archive.
+2. Replace the corresponding project files in the GitHub repository with these files.
+3. Commit/push the changes.
+4. Open the site and hard-refresh (Ctrl+F5).
+5. Sign in to the existing teacher account. The v3 curriculum is merged into the cloud record.
+
+Migration:
+- Replaces only known built-in curriculum IDs from earlier releases.
+- Keeps teacher-created tests, listening tasks and vocabulary sets.
+- Does not require creating a new Supabase user or deleting existing data.
