@@ -74,7 +74,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-KydAWjq0s4Cq3gohiGNVw_evnz8K7W
 
         // Apply the new built-in CEFR library while preserving teacher-created content.
         const curriculum = window.ENGLISH_QUEST_CURRICULUM;
-        if (curriculum && curriculum.version === 2) {
+        if (curriculum && curriculum.version === 3) {
             const oldVocabularyIds = new Set(curriculum.replaceVocabularyIds.map(Number));
             const newVocabularyIds = new Set(curriculum.vocabulary.map(item => Number(item.id)));
             vocabularySets = vocabularySets.filter(item =>
